@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: leadforge
+  labels:
+    name: leadforge
+    environment: production

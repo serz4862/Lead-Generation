@@ -1,0 +1,91 @@
+# Environment Configuration for LeadForge Backend
+# Copy this file to .env and update with your actual values
+
+# Server Configuration
+NODE_ENV=development
+PORT=3000
+HOST=localhost
+
+# Database Configuration
+DATABASE_URL=postgresql://leadforge:password@localhost:5432/leadforge
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=leadforge
+DB_USER=leadforge
+DB_PASSWORD=password
+
+# Redis Configuration  
+REDIS_URL=redis://localhost:6379
+REDIS_HOST=localhost
+REDIS_PORT=6379
+
+# Security & Authentication
+JWT_SECRET=your-super-secret-jwt-key-must-be-at-least-256-bits-long
+JWT_EXPIRES_IN=24h
+ENCRYPTION_KEY=your-32-character-encryption-key!
+BCRYPT_ROUNDS=12
+
+# Rate Limiting
+RATE_LIMIT_WINDOW_MS=60000
+RATE_LIMIT_MAX_REQUESTS=100
+
+# API Keys for External Services (Optional - Leave empty if not using)
+CLEARBIT_API_KEY=
+HUNTER_API_KEY=
+SENDGRID_API_KEY=
+TWILIO_ACCOUNT_SID=
+TWILIO_AUTH_TOKEN=
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+
+# Email Configuration
+SMTP_HOST=smtp.sendgrid.net
+SMTP_PORT=587
+SMTP_USER=apikey
+SMTP_PASS=your-sendgrid-api-key
+FROM_EMAIL=noreply@leadforge.ai
+FROM_NAME=LeadForge
+
+# Feature Flags
+ENABLE_MONITORING=true
+ENABLE_METRICS=true
+ENABLE_RATE_LIMITING=true
+ENABLE_CORS=true
+
+# CORS Configuration
+CORS_ORIGIN=http://localhost:5173
+CORS_CREDENTIALS=true
+
+# Logging
+LOG_LEVEL=info
+LOG_FILE=./logs/app.log
+
+# Job Queue Configuration
+QUEUE_CONCURRENCY=10
+JOB_ATTEMPTS=3
+JOB_DELAY=5000
+
+# Subscription & Billing
+STRIPE_PUBLISHABLE_KEY=pk_test_your_stripe_publishable_key
+WEBHOOK_SECRET=your-webhook-secret-for-stripe
+
+# Data Retention (in days)
+DATA_RETENTION_DAYS=90
+AUDIT_LOG_RETENTION_DAYS=365
+
+# Scraping Configuration
+USER_AGENT=LeadForge-Bot/1.0 (+https://leadforge.ai/robots)
+REQUEST_DELAY_MS=1000
+MAX_RETRIES=3
+
+# Monitoring & Health Checks
+HEALTH_CHECK_INTERVAL=30000
+METRICS_PORT=9090
+
+# Email Verification Settings
+EMAIL_VERIFICATION_TIMEOUT=10000
+EMAIL_CONFIDENCE_THRESHOLD=0.6
+
+# Security Headers
+TRUST_PROXY=false
+HELMET_ENABLED=true

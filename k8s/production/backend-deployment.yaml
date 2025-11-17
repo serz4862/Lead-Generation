@@ -1,0 +1,160 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: leadforge-backend
+  namespace: leadforge
+  labels:
+    app: leadforge-backend
+    version: v1
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: leadforge-backend
+  template:
+    metadata:
+      labels:
+        app: leadforge-backend
+        version: v1
+    spec:
+      containers:
+      - name: backend
+        image: ghcr.io/leadforge/leadforge-backend:latest
+        ports:
+        - containerPort: 3000
+        env:
+        - name: NODE_ENV
+          value: "production"
+        - name: PORT
+          value: "3000"
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: leadforge-secrets
+              key: database-url
+        - name: REDIS_URL
+          valueFrom:
+            secretKeyRef:
+              name: leadforge-secrets
+              key: redis-url
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: leadforge-secrets
+              key: jwt-secret
+        - name: ENCRYPTION_KEY
+          valueFrom:
+            secretKeyRef:
+              name: leadforge-secrets
+              key: encryption-key
+        - name: CLEARBIT_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: leadforge-secrets
+              key: clearbit-api-key
+              optional: true
+        - name: HUNTER_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: leadforge-secrets
+              key: hunter-api-key
+              optional: true
+        - name: SENDGRID_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: leadforge-secrets
+              key: sendgrid-api-key
+              optional: true
+        - name: STRIPE_SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: leadforge-secrets
+              key: stripe-secret-key
+              optional: true
+        - name: TWILIO_ACCOUNT_SID
+          valueFrom:
+            secretKeyRef:
+              name: leadforge-secrets
+              key: twilio-account-sid
+              optional: true
+        - name: TWILIO_AUTH_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: leadforge-secrets
+              key: twilio-auth-token
+              optional: true
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "500m"
+          limits:
+            memory: "1Gi"
+            cpu: "1000m"
+        livenessProbe:
+          httpGet:
+            path: /alive
+            port: 3000
+          initialDelaySeconds: 60
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 3000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        volumeMounts:
+        - name: logs
+          mountPath: /app/logs
+      volumes:
+      - name: logs
+        emptyDir: {}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: leadforge-backend
+  namespace: leadforge
+  labels:
+    app: leadforge-backend
+spec:
+  type: ClusterIP
+  ports:
+  - port: 3000
+    targetPort: 3000
+    protocol: TCP
+    name: http
+  selector:
+    app: leadforge-backend
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: leadforge-backend-lb
+  namespace: leadforge
+  labels:
+    app: leadforge-backend
+spec:
+  type: LoadBalancer
+  ports:
+  - port: 80
+    targetPort: 3000
+    protocol: TCP
+    name: http
+  selector:
+    app: leadforge-backend

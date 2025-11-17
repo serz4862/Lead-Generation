@@ -1,0 +1,1333 @@
+openapi: 3.0.3
+info:
+  title: LeadForge API
+  description: |
+    AI Lead Generation Agent API for discovering, enriching, and managing B2B/B2C leads.
+    
+    ## Authentication
+    This API uses API Key + JWT authentication. Include your API key in the `X-API-Key` header 
+    and JWT token in the `Authorization: Bearer {token}` header.
+    
+    ## Rate Limiting
+    API calls are rate limited based on your subscription tier:
+    - Free: 50 leads/month, 10 requests/minute
+    - Starter: 1,000 leads/month, 100 requests/minute  
+    - Pro: 10,000 leads/month, 500 requests/minute
+    - Scale: 50,000+ leads/month, 1000 requests/minute
+    
+    Rate limit headers are returned in every response:
+    - `X-RateLimit-Limit`: Request limit per window
+    - `X-RateLimit-Remaining`: Requests remaining in current window  
+    - `X-RateLimit-Reset`: Timestamp when window resets
+    
+  version: 1.0.0
+  contact:
+    name: LeadForge Support
+    email: support@leadforge.ai
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: https://api.leadforge.ai/api/v1
+    description: Production server
+  - url: https://staging-api.leadforge.ai/api/v1  
+    description: Staging server
+
+security:
+  - ApiKeyAuth: []
+    BearerAuth: []
+
+paths:
+  /lead-search:
+    post:
+      summary: Start a lead search job
+      description: |
+        Initiates an asynchronous lead search based on specified filters and criteria.
+        Returns a job ID that can be used to track progress and retrieve results.
+      operationId: startLeadSearch
+      tags:
+        - Lead Search
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeadSearchRequest'
+            examples:
+              saas_search:
+                summary: SaaS company search
+                value:
+                  target_verticals: ["SaaS", "Software vendors"]
+                  geographical_filters: ["United States", "Canada"]
+                  lead_persona: 
+                    titles: ["Head of Product", "VP Engineering", "CTO"]
+                    seniority_levels: ["senior", "executive"]
+                  company_filters:
+                    min_size: 50
+                    max_size: 500
+                    min_revenue: 1000000
+                    industries: ["Technology", "Software"]
+                  sources: ["google_search", "linkedin", "clearbit"]
+                  max_results: 100
+                  enrichment_level: "full"
+      responses:
+        '202':
+          description: Search job started successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadSearchResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '402':
+          $ref: '#/components/responses/QuotaExceeded'
+
+  /lead-search/{job_id}:
+    get:
+      summary: Get lead search job status and results
+      description: Retrieve the current status and any available results for a search job
+      operationId: getLeadSearchJob
+      tags:
+        - Lead Search
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Unique identifier for the search job
+      responses:
+        '200':
+          description: Job status and results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadSearchJobStatus'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /leads:
+    get:
+      summary: Query leads with filters
+      description: Retrieve leads with optional filtering, sorting, and pagination
+      operationId: queryLeads
+      tags:
+        - Leads
+      parameters:
+        - name: company
+          in: query
+          schema:
+            type: string
+          description: Filter by company name (partial match)
+        - name: industry
+          in: query
+          schema:
+            type: string
+          description: Filter by industry
+        - name: location
+          in: query
+          schema:
+            type: string
+          description: Filter by location
+        - name: min_confidence
+          in: query
+          schema:
+            type: number
+            minimum: 0
+            maximum: 1
+            default: 0.6
+          description: Minimum confidence score
+        - name: tags
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: false
+          description: Filter by tags (comma-separated)
+        - name: created_after
+          in: query
+          schema:
+            type: string
+            format: date-time
+          description: Filter leads created after this timestamp
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+          description: Page number for pagination
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          description: Number of results per page
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [created_desc, created_asc, confidence_desc, confidence_asc, name_asc]
+            default: created_desc
+          description: Sort order
+      responses:
+        '200':
+          description: List of leads matching filters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /leads/{lead_id}:
+    get:
+      summary: Get a specific lead by ID
+      description: Retrieve detailed information for a single lead
+      operationId: getLead
+      tags:
+        - Leads
+      parameters:
+        - name: lead_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Unique identifier for the lead
+      responses:
+        '200':
+          description: Lead details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lead'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    
+    delete:
+      summary: Delete a lead (GDPR compliance)
+      description: Permanently delete a lead and all associated data
+      operationId: deleteLead
+      tags:
+        - Leads
+      parameters:
+        - name: lead_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Unique identifier for the lead
+      responses:
+        '204':
+          description: Lead deleted successfully
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /leads/{lead_id}/actions:
+    post:
+      summary: Perform actions on a lead
+      description: |
+        Execute actions like sending emails, adding to sequences, or booking meetings
+      operationId: executeLeadAction
+      tags:
+        - Lead Actions
+      parameters:
+        - name: lead_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Unique identifier for the lead
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeadActionRequest'
+            examples:
+              send_email:
+                summary: Send personalized email
+                value:
+                  action: "send-email"
+                  parameters:
+                    template_id: "intro_sequence_1"
+                    personalization:
+                      pain_point: "scaling development team"
+                      relevant_event: "Series A funding"
+                    send_at: "2024-01-15T10:00:00Z"
+              add_to_sequence:
+                summary: Add to email sequence
+                value:
+                  action: "add-to-sequence"
+                  parameters:
+                    sequence_id: "saas_outreach_5_step"
+                    start_delay_hours: 24
+      responses:
+        '202':
+          description: Action queued successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '402':
+          $ref: '#/components/responses/QuotaExceeded'
+
+  /webhooks/register:
+    post:
+      summary: Register a webhook endpoint
+      description: Register a webhook URL to receive events
+      operationId: registerWebhook
+      tags:
+        - Webhooks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookRegistration'
+      responses:
+        '201':
+          description: Webhook registered successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookRegistrationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /webhooks/{webhook_id}:
+    delete:
+      summary: Unregister a webhook
+      description: Remove a webhook endpoint
+      operationId: unregisterWebhook
+      tags:
+        - Webhooks
+      parameters:
+        - name: webhook_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Webhook unregistered successfully
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /batch/export:
+    post:
+      summary: Request CSV export of leads
+      description: |
+        Generate a CSV export of leads based on filters. Returns a presigned URL for download.
+      operationId: exportLeads
+      tags:
+        - Exports
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExportRequest'
+      responses:
+        '202':
+          description: Export job started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '402':
+          $ref: '#/components/responses/QuotaExceeded'
+
+  /integrations/connect:
+    post:
+      summary: Store OAuth tokens for external integrations
+      description: |
+        Securely store OAuth tokens for external services like Google, LinkedIn, etc.
+      operationId: connectIntegration
+      tags:
+        - Integrations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IntegrationConnection'
+      responses:
+        '201':
+          description: Integration connected successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntegrationConnectionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /integrations:
+    get:
+      summary: List connected integrations
+      description: Get list of connected integrations for the current user
+      operationId: listIntegrations
+      tags:
+        - Integrations
+      responses:
+        '200':
+          description: List of connected integrations
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  integrations:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Integration'
+
+  /subscription/usage:
+    get:
+      summary: Get current subscription usage
+      description: Retrieve current usage statistics and limits
+      operationId: getSubscriptionUsage
+      tags:
+        - Subscription
+      responses:
+        '200':
+          description: Current usage statistics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionUsage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /outreach/sequences:
+    get:
+      summary: List available outreach sequences
+      description: Get all available email/message sequences
+      operationId: listSequences
+      tags:
+        - Outreach
+      responses:
+        '200':
+          description: List of sequences
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sequences:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OutreachSequence'
+
+    post:
+      summary: Create a new outreach sequence
+      description: Create a custom outreach sequence with multiple steps
+      operationId: createSequence
+      tags:
+        - Outreach
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSequenceRequest'
+      responses:
+        '201':
+          description: Sequence created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OutreachSequence'
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: API key for authentication
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token for user authentication
+
+  schemas:
+    Lead:
+      type: object
+      required:
+        - id
+        - full_name
+        - company
+        - confidence_score
+        - source_url
+        - crawl_timestamp
+      properties:
+        id:
+          type: string
+          description: Unique identifier for the lead
+          example: "lead_abc123"
+        first_name:
+          type: string
+          example: "Priya"
+        last_name:
+          type: string  
+          example: "Sharma"
+        full_name:
+          type: string
+          example: "Priya Sharma"
+        title:
+          type: string
+          example: "Head of Product"
+        company:
+          type: string
+          example: "Acme SaaS Pvt Ltd"
+        company_domain:
+          type: string
+          example: "acme.com"
+        company_size:
+          type: integer
+          minimum: 1
+          example: 120
+        revenue_estimate:
+          type: integer
+          description: Annual revenue estimate in USD
+          example: 10000000
+        industry:
+          type: string
+          example: "SaaS"
+        email:
+          type: string
+          format: email
+          example: "priya@acme.com"
+        email_confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Confidence score for email accuracy
+          example: 0.92
+        phone:
+          type: string
+          example: "+919876543210"
+        phone_verified:
+          type: boolean
+          example: true
+        location:
+          type: string
+          example: "Bengaluru, India"
+        linkedin_url:
+          type: string
+          format: uri
+          example: "https://www.linkedin.com/in/priya-sharma"
+        source_url:
+          type: string
+          format: uri
+          description: URL where lead information was found
+          example: "https://acme.com/team"
+        crawl_timestamp:
+          type: string
+          format: date-time
+          description: When the lead data was collected
+          example: "2025-08-30T08:30:00Z"
+        tags:
+          type: array
+          items:
+            type: string
+          example: ["saas", "product", "early-adopter"]
+        intent_signals:
+          type: object
+          properties:
+            recent_news:
+              type: array
+              items:
+                type: string
+              example: ["Series A funding", "hiring product managers"]
+            job_posts:
+              type: array
+              items:
+                type: string
+              example: ["Head of Growth"]
+        confidence_score:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Overall confidence in lead data accuracy
+          example: 0.87
+        notes:
+          type: string
+          example: "Enriched via Clearbit; email verified via SMTP probe"
+        provenance:
+          $ref: '#/components/schemas/LeadProvenance'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    LeadProvenance:
+      type: object
+      required:
+        - connectors
+        - connector_logs
+      properties:
+        connectors:
+          type: array
+          items:
+            type: string
+          description: List of connectors used to gather this lead
+          example: ["google_custom_search", "clearbit", "email_verifier"]
+        connector_logs:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              timestamp:
+                type: string
+                format: date-time
+              success:
+                type: boolean
+              error:
+                type: string
+              latency_ms:
+                type: integer
+
+    LeadSearchRequest:
+      type: object
+      required:
+        - target_verticals
+        - lead_persona
+      properties:
+        target_verticals:
+          type: array
+          items:
+            type: string
+          description: Industry verticals to target
+          example: ["SaaS", "Software vendors"]
+        geographical_filters:
+          type: array
+          items:
+            type: string
+          description: Geographic regions to search
+          example: ["United States", "Canada", "India"]
+        lead_persona:
+          $ref: '#/components/schemas/LeadPersona'
+        company_filters:
+          $ref: '#/components/schemas/CompanyFilters'
+        sources:
+          type: array
+          items:
+            type: string
+            enum: [google_search, linkedin, clearbit, hunter, company_websites]
+          description: Data sources to use for search
+          default: ["google_search", "clearbit"]
+        max_results:
+          type: integer
+          minimum: 1
+          maximum: 10000
+          default: 100
+          description: Maximum number of leads to find
+        enrichment_level:
+          type: string
+          enum: [basic, full]
+          default: basic
+          description: Level of enrichment to perform
+        confidence_threshold:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.6
+          description: Minimum confidence score for results
+
+    LeadPersona:
+      type: object
+      properties:
+        titles:
+          type: array
+          items:
+            type: string
+          description: Job titles to target
+          example: ["Head of Product", "VP Engineering", "CTO"]
+        seniority_levels:
+          type: array
+          items:
+            type: string
+            enum: [individual_contributor, manager, senior, director, vp, c_level, founder]
+        departments:
+          type: array
+          items:
+            type: string
+          example: ["Product", "Engineering", "Marketing"]
+        keywords:
+          type: array
+          items:
+            type: string
+          description: Keywords that should appear in person's profile
+          example: ["product management", "agile", "SaaS"]
+
+    CompanyFilters:
+      type: object
+      properties:
+        min_size:
+          type: integer
+          minimum: 1
+          description: Minimum number of employees
+        max_size:
+          type: integer
+          description: Maximum number of employees
+        min_revenue:
+          type: integer
+          description: Minimum annual revenue in USD
+        max_revenue:
+          type: integer
+          description: Maximum annual revenue in USD
+        industries:
+          type: array
+          items:
+            type: string
+          description: Industry categories
+        technologies:
+          type: array
+          items:
+            type: string
+          description: Technologies used by company
+          example: ["Salesforce", "HubSpot", "AWS"]
+        funding_stage:
+          type: array
+          items:
+            type: string
+            enum: [bootstrap, pre_seed, seed, series_a, series_b, series_c, ipo, acquired]
+
+    LeadSearchResponse:
+      type: object
+      required:
+        - job_id
+        - status
+        - estimated_results
+      properties:
+        job_id:
+          type: string
+          format: uuid
+          description: Unique identifier for tracking this search job
+        status:
+          type: string
+          enum: [queued, running, completed, failed]
+        estimated_results:
+          type: integer
+          description: Estimated number of leads that will be found
+        estimated_completion_time:
+          type: string
+          format: date-time
+          description: Estimated completion time
+        cost_estimate:
+          type: object
+          properties:
+            credits:
+              type: integer
+            currency:
+              type: string
+              example: "USD"
+            amount:
+              type: number
+
+    LeadSearchJobStatus:
+      type: object
+      required:
+        - job_id
+        - status
+        - progress
+        - results_count
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [queued, running, completed, failed, cancelled]
+        progress:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Completion progress (0-1)
+        results_count:
+          type: integer
+          description: Number of leads found so far
+        enriched_count:
+          type: integer
+          description: Number of leads enriched so far
+        verified_count:
+          type: integer
+          description: Number of leads verified so far
+        skipped_count:
+          type: integer
+          description: Number of leads skipped due to quality issues
+        error_count:
+          type: integer
+          description: Number of errors encountered
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              source:
+                type: string
+              message:
+                type: string
+              timestamp:
+                type: string
+                format: date-time
+        sample_leads:
+          type: array
+          items:
+            $ref: '#/components/schemas/Lead'
+          description: Up to 3 sample leads for preview
+        estimated_completion_time:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+
+    LeadListResponse:
+      type: object
+      required:
+        - leads
+        - pagination
+      properties:
+        leads:
+          type: array
+          items:
+            $ref: '#/components/schemas/Lead'
+        pagination:
+          $ref: '#/components/schemas/PaginationInfo'
+
+    PaginationInfo:
+      type: object
+      required:
+        - page
+        - limit
+        - total
+        - pages
+      properties:
+        page:
+          type: integer
+          description: Current page number
+        limit:
+          type: integer
+          description: Results per page
+        total:
+          type: integer
+          description: Total number of results
+        pages:
+          type: integer
+          description: Total number of pages
+        has_next:
+          type: boolean
+        has_prev:
+          type: boolean
+
+    LeadActionRequest:
+      type: object
+      required:
+        - action
+      properties:
+        action:
+          type: string
+          enum: [send-email, add-to-sequence, book-meeting, add-note, mark-contacted, mark-do-not-contact]
+        parameters:
+          type: object
+          description: Action-specific parameters
+          additionalProperties: true
+
+    ActionResponse:
+      type: object
+      required:
+        - action_id
+        - status
+      properties:
+        action_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [queued, processing, completed, failed]
+        scheduled_at:
+          type: string
+          format: date-time
+        message:
+          type: string
+
+    WebhookRegistration:
+      type: object
+      required:
+        - url
+        - events
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Webhook endpoint URL
+        events:
+          type: array
+          items:
+            type: string
+            enum: [lead.created, lead.enriched, lead.verified, lead.failed, export.completed, action.completed]
+          description: Events to subscribe to
+        secret:
+          type: string
+          description: Secret for webhook signature verification
+        active:
+          type: boolean
+          default: true
+
+    WebhookRegistrationResponse:
+      type: object
+      required:
+        - webhook_id
+        - url
+        - events
+        - created_at
+      properties:
+        webhook_id:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+        events:
+          type: array
+          items:
+            type: string
+        secret:
+          type: string
+          description: Generated secret for signature verification
+        active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    ExportRequest:
+      type: object
+      properties:
+        filters:
+          type: object
+          description: Same filters as lead search
+          additionalProperties: true
+        format:
+          type: string
+          enum: [csv, xlsx, json]
+          default: csv
+        fields:
+          type: array
+          items:
+            type: string
+          description: Specific fields to include in export
+        filename:
+          type: string
+          description: Custom filename for export
+
+    ExportResponse:
+      type: object
+      required:
+        - export_id
+        - status
+      properties:
+        export_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [queued, processing, completed, failed]
+        estimated_completion_time:
+          type: string
+          format: date-time
+        record_count:
+          type: integer
+          description: Number of records that will be exported
+
+    IntegrationConnection:
+      type: object
+      required:
+        - provider
+        - auth_type
+      properties:
+        provider:
+          type: string
+          enum: [google, linkedin, microsoft, clearbit, hunter, sendgrid, twilio]
+        auth_type:
+          type: string
+          enum: [oauth2, api_key]
+        credentials:
+          type: object
+          description: Provider-specific credentials
+          additionalProperties: true
+
+    IntegrationConnectionResponse:
+      type: object
+      required:
+        - integration_id
+        - provider
+        - status
+      properties:
+        integration_id:
+          type: string
+          format: uuid
+        provider:
+          type: string
+        status:
+          type: string
+          enum: [connected, disconnected, error]
+        connected_at:
+          type: string
+          format: date-time
+        features:
+          type: array
+          items:
+            type: string
+          description: Available features for this integration
+
+    Integration:
+      type: object
+      required:
+        - integration_id
+        - provider
+        - status
+      properties:
+        integration_id:
+          type: string
+          format: uuid
+        provider:
+          type: string
+        status:
+          type: string
+          enum: [connected, disconnected, error]
+        connected_at:
+          type: string
+          format: date-time
+        last_used:
+          type: string
+          format: date-time
+        features:
+          type: array
+          items:
+            type: string
+
+    SubscriptionUsage:
+      type: object
+      required:
+        - tier
+        - current_period
+        - usage
+        - limits
+      properties:
+        tier:
+          type: string
+          enum: [free, starter, pro, scale]
+        current_period:
+          type: object
+          properties:
+            start:
+              type: string
+              format: date-time
+            end:
+              type: string
+              format: date-time
+        usage:
+          type: object
+          properties:
+            leads_found:
+              type: integer
+            enrichments_performed:
+              type: integer
+            emails_sent:
+              type: integer
+            api_calls:
+              type: integer
+        limits:
+          type: object
+          properties:
+            max_leads_per_month:
+              type: integer
+            max_enrichments_per_month:
+              type: integer
+            max_emails_per_day:
+              type: integer
+            max_api_calls_per_minute:
+              type: integer
+
+    OutreachSequence:
+      type: object
+      required:
+        - sequence_id
+        - name
+        - steps
+      properties:
+        sequence_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: "SaaS 5-Step Email Sequence"
+        description:
+          type: string
+        vertical:
+          type: string
+          description: Target industry vertical
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/SequenceStep'
+        active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    SequenceStep:
+      type: object
+      required:
+        - step_number
+        - delay_hours
+        - channel
+        - template
+      properties:
+        step_number:
+          type: integer
+          minimum: 1
+        delay_hours:
+          type: integer
+          minimum: 0
+          description: Hours to wait before sending this step
+        channel:
+          type: string
+          enum: [email, linkedin, sms, whatsapp]
+        template:
+          type: object
+          properties:
+            subject:
+              type: string
+              description: Email subject (for email channel)
+            body:
+              type: string
+              description: Message body with personalization tokens
+            cta:
+              type: string
+              description: Call to action
+        conditions:
+          type: object
+          description: Conditions for sending this step
+          properties:
+            previous_opened:
+              type: boolean
+            previous_replied:
+              type: boolean
+
+    CreateSequenceRequest:
+      type: object
+      required:
+        - name
+        - steps
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        vertical:
+          type: string
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/SequenceStep'
+
+    Error:
+      type: object
+      required:
+        - error
+        - message
+        - timestamp
+      properties:
+        error:
+          type: string
+          description: Error code
+        message:
+          type: string
+          description: Human-readable error message
+        details:
+          type: object
+          additionalProperties: true
+          description: Additional error details
+        timestamp:
+          type: string
+          format: date-time
+        request_id:
+          type: string
+          description: Unique request identifier for support
+
+  responses:
+    BadRequest:
+      description: Bad request - invalid parameters
+      headers:
+        X-RateLimit-Limit:
+          schema:
+            type: integer
+        X-RateLimit-Remaining:
+          schema:
+            type: integer
+        X-RateLimit-Reset:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: "invalid_request"
+            message: "Missing required parameter: target_verticals"
+            timestamp: "2024-01-15T10:30:00Z"
+            request_id: "req_123456"
+
+    Unauthorized:
+      description: Unauthorized - invalid or missing authentication
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: "unauthorized"
+            message: "Invalid API key or JWT token"
+            timestamp: "2024-01-15T10:30:00Z"
+            request_id: "req_123456"
+
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: "not_found"
+            message: "Lead with ID 'lead_xyz' not found"
+            timestamp: "2024-01-15T10:30:00Z"
+            request_id: "req_123456"
+
+    RateLimited:
+      description: Rate limit exceeded
+      headers:
+        X-RateLimit-Limit:
+          schema:
+            type: integer
+          description: Request limit per window
+        X-RateLimit-Remaining:
+          schema:
+            type: integer
+          description: Requests remaining in current window
+        X-RateLimit-Reset:
+          schema:
+            type: integer
+          description: Timestamp when window resets
+        Retry-After:
+          schema:
+            type: integer
+          description: Seconds to wait before retrying
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: "rate_limit_exceeded"
+            message: "Rate limit of 100 requests per minute exceeded"
+            details:
+              limit: 100
+              window: "1 minute"
+              reset_at: "2024-01-15T10:31:00Z"
+            timestamp: "2024-01-15T10:30:00Z"
+            request_id: "req_123456"
+
+    QuotaExceeded:
+      description: Subscription quota exceeded
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: "quota_exceeded"
+            message: "Monthly lead quota of 50 exceeded. Upgrade subscription to continue."
+            details:
+              quota_type: "leads_per_month"
+              current_usage: 50
+              limit: 50
+              reset_date: "2024-02-01T00:00:00Z"
+              upgrade_url: "https://app.leadforge.ai/billing/upgrade"
+            timestamp: "2024-01-15T10:30:00Z"
+            request_id: "req_123456"
+
+  headers:
+    X-RateLimit-Limit:
+      description: Request limit per window
+      schema:
+        type: integer
+    X-RateLimit-Remaining:
+      description: Requests remaining in current window  
+      schema:
+        type: integer
+    X-RateLimit-Reset:
+      description: Unix timestamp when window resets
+      schema:
+        type: integer
+
+tags:
+  - name: Lead Search
+    description: Operations for searching and discovering leads
+  - name: Leads
+    description: CRUD operations for individual leads
+  - name: Lead Actions
+    description: Actions that can be performed on leads
+  - name: Outreach
+    description: Email and message sequence management
+  - name: Webhooks
+    description: Webhook registration and management
+  - name: Exports
+    description: CSV and data export functionality
+  - name: Integrations
+    description: External service integrations
+  - name: Subscription
+    description: Subscription and billing information
